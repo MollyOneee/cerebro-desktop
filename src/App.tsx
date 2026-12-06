@@ -4,7 +4,7 @@ import { api, type EngineEvent, type Integration, type Model, type ModelRef, typ
 import { Chat } from "./Chat"
 import { Icon } from "./Icon"
 import { Logo } from "./Logo"
-import { Settings, type SettingsSection } from "./Settings"
+import { Settings, type SettingsSection, type Theme } from "./Settings"
 
 type Mode = "chat" | "study" | "code"
 const MODES: { id: Mode; label: string; icon: string }[] = [
@@ -29,7 +29,18 @@ export function App() {
   const [draft, setDraft] = useState(0)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("providers")
   const [sidebarSwap, setSidebarSwap] = useState(false)
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("theme")
+    const initial = saved === "light" ? "light" : "dark"
+    document.documentElement.dataset.theme = initial
+    return initial
+  })
   const listeners = useRef(new Set<(event: EngineEvent) => void>())
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem("theme", theme)
+  }, [theme])
 
   const loadCatalog = useCallback(() => {
     api.models().then((list) => setModels(list.filter((m) => m.enabled !== false)))
@@ -225,7 +236,15 @@ export function App() {
             </button>
           </div>
         </header>
-        {view === "settings" && <Settings section={settingsSection} integrations={integrations} reload={loadCatalog} />}
+        {view === "settings" && (
+          <Settings
+            section={settingsSection}
+            integrations={integrations}
+            reload={loadCatalog}
+            theme={theme}
+            setTheme={setTheme}
+          />
+        )}
         {view === "main" && mode === "chat" && (
           <Chat
             key={`${current ?? "new"}-${draft}`}
