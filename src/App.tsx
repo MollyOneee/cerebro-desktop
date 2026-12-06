@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import { api, type EngineEvent, type Integration, type Model, type ModelRef, type Provider, type Session } from "./api"
+import { Chat } from "./Chat"
+import { Icon } from "./Icon"
+import { Logo } from "./Logo"
+import { Settings, type SettingsSection } from "./Settings"
+
+type Mode = "chat" | "study" | "code"
+const MODES: { id: Mode; label: string; icon: string }[] = [
+  { id: "chat", label: "Chat", icon: "chat_bubble" },
+  { id: "study", label: "Study", icon: "school" },
+  { id: "code", label: "Code", icon: "code" },
+]
+
+export function App() {
+  const [status, setStatus] = useState<"starting" | "ready" | "failed">("starting")
+  const [error, setError] = useState("")
+  const [mode, setMode] = useState<Mode>("chat")
+  const [view, setView] = useState<"main" | "settings">("main")
+  const [models, setModels] = useState<Model[]>([])
+  const [providers, setProviders] = useState<Provider[]>([])
+  const [integrations, setIntegrations] = useState<Integration[]>([])
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [current, setCurrent] = useState<string>()
+  const [model, setModel] = useState<ModelRef>()
+  const [sidebar, setSidebar] = useState(true)
+  const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebar-width")) || 232)
+  const [draft, setDraft] = useState(0)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("providers")
+  const [sidebarSwap, setSidebarSwap] = useState(false)
+  const listeners = useRef(new Set<(event: EngineEvent) => void>())
+
+  const loadCatalog = useCallback(() => {
+    api.models().then((list) => setModels(list.filter((m) => m.enabled !== false)))
+    api.providers().then(setProviders)
+    api.integrations().then(setIntegrations)
+  }, [])
+  const loadSessions = useCallback(() => {
+    api.sessions().then((list) => setSessions([...list].sort((a, b) => b.time.updated - a.time.updated)))
+  }, [])
+
+  useEffect(() => {
+    api
+      .sessions()
+      .then(() => {
+        setStatus("ready")
+        loadCatalog()
+        loadSessions()
+      })
+      .catch((e) => {
+        setError(String(e))
+        setStatus("failed")
+      })
+  }, [loadCatalog, loadSessions])
+
+  useEffect(() => {
+    const stop = api.subscribe((event) => {
+      if (/^(model|provider|integration|credential)\.updated$/.test(event.type)) loadCatalog()
+      if (/^session\.(created|renamed|removed|execution\.succeeded)$/.test(event.type)) loadSessions()
+      listeners.current.forEach((fn) => fn(event))
+    })
+    return () => {
+      stop.then((fn) => fn())
+    }
+  }, [loadCatalog, loadSessions])
+
+  useEffect(() => {
+    if (model && models.some((m) => m.id === model.id && m.providerID === model.providerID)) return
+    if (models[0]) setModel({ id: models[0].id, providerID: models[0].providerID })
+  }, [models, model])
+
+  const switchView = (next: "main" | "settings") => {
+    setSidebarSwap(true)
+    window.setTimeout(() => {
+      setView(next)
+      window.requestAnimationFrame(() => setSidebarSwap(false))
+    }, 100)
+  }
+
+  const select = (session?: Session) => {
+    setCurrent(session?.id)
+    if (session?.model) setModel({ id: session.model.id, providerID: session.model.providerID })
+    setView("main")
+  }
+
+  if (status !== "ready")
+    return (
+      <div className="window boot" data-tauri-drag-region>
+        <div className="side-title">
+          <Logo />
+          Cerebro
+        </div>
+        <div className="boot-text">{status === "starting" ? "starting engine" : error}</div>
+      </div>
+    )
+
+  const title =
+    view === "settings"
+      ? "Settings"
+      : mode !== "chat"
+        ? MODES.find((m) => m.id === mode)!.label
+        : (sessions.find((s) => s.id === current)?.title ?? "New chat")
+  const win = getCurrentWindow()
+
+  return (
+    <div className="window">
+      <aside className={"side" + (sidebar ? "" : " hidden")} style={{ width: sidebar ? sidebarWidth : 0 }}>
+          <div className="side-title" data-tauri-drag-region>
+            <Logo />
+            <strong>Cerebro</strong>
+            <div className="mode-tabs">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  title={m.label}
+                  className={mode === m.id && view === "main" ? "on" : ""}
+                  onClick={() => {
+                    setMode(m.id)
+                    if (view === "settings") switchView("main")
+                    else setView("main")
+                  }}
+                >
+                  <Icon name={m.icon} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={"scroll" + (sidebarSwap ? " swap" : "")}>
+            {view === "settings" ? (
+              <>
+                <div className="label">Settings</div>
+                <button className={"item" + (settingsSection === "providers" ? " on" : "")} onClick={() => setSettingsSection("providers")}>
+                  <Icon name="electrical_services" />
+                  <span>Providers</span>
+                </button>
+                <button className={"item" + (settingsSection === "appearance" ? " on" : "")} onClick={() => setSettingsSection("appearance")}>
+                  <Icon name="palette" />
+                  <span>Appearance</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="label">Chats</div>
+                {sessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className={"item" + (s.id === current && view === "main" && mode === "chat" ? " on" : "")}
+                    onClick={() => {
+                      setMode("chat")
+                      select(s)
+                    }}
+                  >
+                    <span>{s.title || "New chat"}</span>
+                    <button
+                      className="x"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        api.removeSession(s.id).then(loadSessions)
+                        if (s.id === current) setCurrent(undefined)
+                      }}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                ))}
+                {sessions.length === 0 && <div className="empty">No chats yet</div>}
+              </>
+            )}
+          </div>
+          <button className={"item" + (view === "settings" ? " on" : "")} onClick={() => switchView(view === "settings" ? "main" : "settings")}>
+            <Icon name={view === "settings" ? "arrow_back" : "settings"} />
+            <span>{view === "settings" ? "Back to chats" : "Settings"}</span>
+          </button>
+        </aside>
+      <div
+        className={"side-resizer" + (sidebar ? "" : " hidden")}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId)
+          document.body.classList.add("resizing")
+        }}
+        onPointerMove={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+          const width = Math.min(360, Math.max(180, event.clientX))
+          setSidebarWidth(width)
+          localStorage.setItem("sidebar-width", String(width))
+        }}
+        onPointerUp={(event) => {
+          event.currentTarget.releasePointerCapture(event.pointerId)
+          document.body.classList.remove("resizing")
+        }}
+      />
+      <main className="main">
+        <header className="bar" data-tauri-drag-region>
+          <div className="group">
+            <button title={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar(!sidebar)}>
+              <Icon name="side_navigation" />
+            </button>
+          </div>
+          <div className="bar-title" data-tauri-drag-region>
+            {title}
+          </div>
+          <div className="group">
+            <button
+              title="New chat"
+              aria-label="New chat"
+              onClick={() => {
+                setMode("chat")
+                select()
+                setDraft((value) => value + 1)
+              }}
+            >
+              <Icon name="add_comment" />
+            </button>
+          </div>
+          <div className="group">
+            <button title="Minimize" onClick={() => win.minimize()}>
+              <Icon name="remove" />
+            </button>
+            <button title="Maximize" onClick={() => win.toggleMaximize()}>
+              <Icon name="fullscreen" />
+            </button>
+            <button title="Close" onClick={() => win.close()}>
+              <Icon name="close" />
+            </button>
+          </div>
+        </header>
+        {view === "settings" && <Settings section={settingsSection} integrations={integrations} reload={loadCatalog} />}
+        {view === "main" && mode === "chat" && (
+          <Chat
+            key={`${current ?? "new"}-${draft}`}
+            sessionID={current}
+            models={models}
+            providers={providers}
+            model={model}
+            setModel={setModel}
+            onCreated={(s) => {
+              setCurrent(s.id)
+              loadSessions()
+            }}
+            listeners={listeners.current}
+            openProviders={() => switchView("settings")}
+          />
+        )}
+        {view === "main" && mode !== "chat" && (
+          <div className="soon">
+            <span className="num">{mode === "study" ? "02" : "03"}</span>
+            <h1>{mode === "study" ? "Study" : "Code"}</h1>
+            <p>
+              {mode === "study"
+                ? "A tutor that sees your screen, talks in real time and runs background agents."
+                : "A lead agent that builds and manages its own team of sub-agents."}
+            </p>
+            <span className="num">in progress</span>
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}
