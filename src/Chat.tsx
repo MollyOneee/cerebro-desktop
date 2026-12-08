@@ -59,26 +59,109 @@ function Patch({ patch }: { patch: string }) {
   )
 }
 
-function Tool({ part }: { part: Extract<Part, { type: "tool" }> }) {
+type ToolPart = Extract<Part, { type: "tool" }>
+
+const EXPLORE = new Set(["read", "grep", "glob", "list", "webfetch", "websearch"])
+const VERBS: Record<string, [string, string]> = {
+  read: ["Read", "Reading"],
+  list: ["Listed", "Listing"],
+  grep: ["Searched for", "Searching for"],
+  glob: ["Searched files", "Searching files"],
+  webfetch: ["Fetched", "Fetching"],
+  websearch: ["Searched the web for", "Searching the web for"],
+  edit: ["Edited", "Editing"],
+  write: ["Wrote", "Writing"],
+}
+
+function toolState(part: ToolPart) {
   const input = part.state.input ?? {}
-  const target = [input.path, input.command, input.pattern, input.url, input.query].find((value) => typeof value === "string")
-  const files = part.state.metadata?.files
-  const output = part.state.content?.map((item) => item.text ?? "").join("\n").trim()
-  const failed = part.state.status === "error" || (part.state.metadata?.exit ?? 0) !== 0
-  const running = part.state.status !== "completed" && part.state.status !== "error"
+  const target = [input.pattern, input.query, input.url, input.command, input.path].find((value) => typeof value === "string") as string | undefined
+  return {
+    target: target ?? "",
+    files: part.state.metadata?.files,
+    output: part.state.content?.map((item) => item.text ?? "").join("\n").trim(),
+    failed: part.state.status === "error" || (part.state.metadata?.exit ?? 0) !== 0,
+    running: part.state.status !== "completed" && part.state.status !== "error",
+  }
+}
+
+function ToolLabel({ part }: { part: ToolPart }) {
+  const state = toolState(part)
+  const verb = VERBS[part.name]?.[state.running ? 1 : 0] ?? part.name
+  const segments = state.target.split(/[\\/]/).filter(Boolean)
+  const isPath = part.name === "read" || part.name === "list" || part.name === "edit" || part.name === "write"
   return (
-    <details className={"tool" + (failed ? " failed" : "") + (running ? " running" : "")}>
+    <span className={"tool-label" + (state.running ? " shimmer" : "")}>
+      {verb}{" "}
+      {isPath ? (
+        <>
+          <b>{segments[segments.length - 1]}</b>
+          <span className="tool-dir">{segments.slice(-3, -1).join("/")}</span>
+        </>
+      ) : (
+        state.target && <span className="tool-chip">{state.target}</span>
+      )}
+    </span>
+  )
+}
+
+function Step({ part }: { part: ToolPart }) {
+  const state = toolState(part)
+  return (
+    <details className={"tool" + (state.failed ? " failed" : "")}>
       <summary>
-        <Icon name={TOOL_ICONS[part.name] ?? "build"} />
-        <span className="tool-name">{part.name}</span>
-        <span className="tool-target">{typeof target === "string" ? target : ""}</span>
-        {files?.map((file) => (
-          <span className="tool-stat" key={file.file}>
-            <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
-          </span>
-        ))}
+        <Icon key={String(state.running)} name={state.running ? "progress_activity" : (TOOL_ICONS[part.name] ?? "build")} className={state.running ? "icon spin" : "icon"} />
+        <ToolLabel part={part} />
       </summary>
-      {files?.length ? files.map((file) => <Patch key={file.file} patch={file.patch} />) : output && <pre className="tool-out">{output.slice(0, 4000)}</pre>}
+      {state.output && <pre className="tool-out">{state.output.slice(0, 4000)}</pre>}
+    </details>
+  )
+}
+
+function Explored({ parts }: { parts: ToolPart[] }) {
+  const running = parts.some((part) => toolState(part).running)
+  const files = parts.filter((part) => part.name === "read" || part.name === "list").length
+  const searches = parts.length - files
+  const plural = (count: number, word: string, many: string) => `${count} ${count === 1 ? word : many}`
+  const summary = [files && plural(files, "file", "files"), searches && plural(searches, "search", "searches")].filter(Boolean).join(", ")
+  return (
+    <details className="tool-group" open={running || undefined}>
+      <summary>
+        <Icon name="chevron_right" />
+        <span className={running ? "shimmer" : ""}>
+          {running ? "Exploring" : "Explored"} {summary}
+        </span>
+      </summary>
+      <div className="tool-steps">
+        {parts.map((part) => (
+          <Step key={part.id} part={part} />
+        ))}
+      </div>
+    </details>
+  )
+}
+
+function ToolCard({ part }: { part: ToolPart }) {
+  const state = toolState(part)
+  const shell = part.name === "shell"
+  const exit = part.state.metadata?.exit
+  return (
+    <details className={"tool-card" + (state.failed ? " failed" : "")} open={!shell || state.failed || state.running || undefined}>
+      <summary>
+        <Icon key={String(state.running)} name={state.running ? "progress_activity" : (TOOL_ICONS[part.name] ?? "build")} className={state.running ? "icon spin" : "icon"} />
+        {shell ? <span className={"tool-label" + (state.running ? " shimmer" : "")}>{state.target}</span> : <ToolLabel part={part} />}
+        <span className="tool-stat">
+          {state.files?.map((file) => (
+            <span key={file.file}>
+              <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
+            </span>
+          ))}
+          {shell && state.failed && <span className="del">{exit === undefined ? "failed" : `exit ${exit}`}</span>}
+        </span>
+      </summary>
+      {state.files?.length
+        ? state.files.map((file) => <Patch key={file.file} patch={file.patch} />)
+        : state.output && <pre className="tool-out">{state.output.slice(0, 4000)}</pre>}
     </details>
   )
 }
@@ -94,20 +177,28 @@ function Text({ text }: { text: string }) {
 }
 
 function Parts({ parts }: { parts: Part[] }) {
+  // Consecutive read/search calls collapse into one "Explored" group.
+  const blocks = parts.reduce<(Part | ToolPart[])[]>((list, part) => {
+    const last = list[list.length - 1]
+    if (part.type !== "tool" || !EXPLORE.has(part.name)) return [...list, part]
+    if (Array.isArray(last)) return [...list.slice(0, -1), [...last, part]]
+    return [...list, [part]]
+  }, [])
   return (
     <>
-      {parts.map((part, i) => {
-        if (part.type === "text") return <Text key={i} text={part.text} />
-        if (part.type === "reasoning")
+      {blocks.map((block, i) => {
+        if (Array.isArray(block)) return block.length === 1 ? <Step key={i} part={block[0]} /> : <Explored key={i} parts={block} />
+        if (block.type === "text") return <Text key={i} text={block.text} />
+        if (block.type === "reasoning")
           return (
-            part.text && (
+            block.text && (
               <details key={i} className="think">
                 <summary>Thinking</summary>
-                <div>{part.text}</div>
+                <div>{block.text}</div>
               </details>
             )
           )
-        return <Tool key={i} part={part} />
+        return EXPLORE.has(block.name) || !["edit", "write", "shell"].includes(block.name) ? <Step key={i} part={block} /> : <ToolCard key={i} part={block} />
       })}
     </>
   )
