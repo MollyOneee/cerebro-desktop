@@ -95,11 +95,13 @@ button:disabled { cursor: default; }
 .count { font-size: 12px; color: var(--text-3); padding-right: 2px; }
 
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--win); }
-.bar { height: 60px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 20px; }
+.bar { height: 60px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
 .bar-title { flex: 1; font-size: 14px; font-weight: 500; letter-spacing: -0.01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .group { display: flex; align-items: center; height: 36px; padding: 0 4px; border-radius: 13px; background: var(--ctl); border: 1px solid var(--edge); }
 .group button { width: 32px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 9px; color: var(--text-2); }
 .group button:hover { background: var(--ctl-hover); color: var(--text); }
+.group:has(> button:only-child) { width: 36px; padding: 0; justify-content: center; }
+.group > button:only-child { width: 28px; }
 .col { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 24px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border-radius: 999px; background: var(--ctl); border: 1px solid var(--edge); font-weight: 500; white-space: nowrap; transition: background 0.15s ease; }
@@ -195,6 +197,7 @@ button:disabled { cursor: default; }
 .send-btn:hover:not(:disabled) { background: var(--contrast-hover); transform: scale(1.04); }
 .send-btn:disabled { background: var(--disabled-bg); color: var(--text-3); }
 .send-btn.busy { background: var(--ctl-hover); color: var(--text); }
+.send-btn.busy:hover:not(:disabled) { background: var(--ctl-hover); }
 .send-btn .icon { width: 17px; height: 17px; }
 .picker-pop { position: absolute; left: 0; bottom: 40px; width: 280px; background: var(--menu); border: 1px solid var(--popover-edge); border-radius: 14px; box-shadow: 0 12px 40px var(--shadow); overflow: hidden; z-index: 10; transform-origin: bottom left; animation: picker-in 150ms cubic-bezier(.2,.8,.2,1); }
 @keyframes picker-in { from { opacity: 0; transform: translateY(6px) scale(.975); } to { opacity: 1; transform: none; } }
