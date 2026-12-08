@@ -353,7 +353,7 @@ export function Chat(props: Props) {
                 {files.map((file, index) => (
                   <div className="attachment" key={`${file.name}-${index}`}>
                     <img src={file.uri} alt="" />
-                    <button title={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}>
+                    <button aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}>
                       <Icon name="close" />
                     </button>
                   </div>
@@ -375,13 +375,13 @@ export function Chat(props: Props) {
             <div className="box-row">
               {props.models.length > 0 ? (
                 <div className="box-tools">
-                  <button className="attach-btn" title="Add images" onClick={() => fileInput.current?.click()}>
+                  <button className="attach-btn" aria-label="Add images" onClick={() => fileInput.current?.click()}>
                     <Icon name="add" />
                   </button>
                   <div className="voice-control">
                     <button
                       className={`mic-btn${voiceStatus ? ` active ${voiceStatus}` : ""}`}
-                      title={voiceStatus ? "End voice conversation" : "Start voice conversation"}
+                      aria-label={voiceStatus ? "End voice conversation" : "Start voice conversation"}
                       onClick={toggleVoice}
                     >
                       <Icon name={voiceStatus ? "mic_off" : "mic"} />
@@ -435,7 +435,6 @@ export function Chat(props: Props) {
                           className={"context-button" + (contextOpen ? " on" : "") + (context.percent >= 80 ? " warning" : "")}
                           aria-label="View context usage"
                           aria-expanded={contextOpen}
-                          title={`Context: ${context.percent}%`}
                           onClick={() => setContextOpen(!contextOpen)}
                         >
                           <span
@@ -483,11 +482,11 @@ export function Chat(props: Props) {
                 </button>
               )}
               {busy && props.sessionID ? (
-                <button className="send-btn busy" title="Stop" onClick={() => api.interrupt(props.sessionID!)}>
+                <button className="send-btn busy" aria-label="Stop" onClick={() => api.interrupt(props.sessionID!)}>
                   <Icon name="stop" />
                 </button>
               ) : (
-                <button className="send-btn" title="Send" disabled={(!input.trim() && files.length === 0) || !props.model} onClick={send}>
+                <button className="send-btn" aria-label="Send" disabled={(!input.trim() && files.length === 0) || !props.model} onClick={send}>
                   <Icon name="arrow_upward" />
                 </button>
               )}

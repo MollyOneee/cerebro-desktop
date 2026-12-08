@@ -127,7 +127,7 @@ export function App() {
               {MODES.map((m) => (
                 <button
                   key={m.id}
-                  title={m.label}
+                  aria-label={m.label}
                   className={mode === m.id && view === "main" ? "on" : ""}
                   onClick={() => {
                     setMode(m.id)
@@ -207,7 +207,7 @@ export function App() {
       <main className="main">
         <header className="bar" data-tauri-drag-region>
           <div className="group">
-            <button title={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar(!sidebar)}>
+            <button aria-label={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar(!sidebar)}>
               <Icon name="side_navigation" />
             </button>
           </div>
@@ -216,7 +216,6 @@ export function App() {
           </div>
           <div className="group">
             <button
-              title="New chat"
               aria-label="New chat"
               onClick={() => {
                 setMode("chat")
@@ -228,13 +227,13 @@ export function App() {
             </button>
           </div>
           <div className="group">
-            <button title="Minimize" onClick={() => win.minimize()}>
+            <button aria-label="Minimize" onClick={() => win.minimize()}>
               <Icon name="remove" />
             </button>
-            <button title="Maximize" onClick={() => win.toggleMaximize()}>
+            <button aria-label="Maximize" onClick={() => win.toggleMaximize()}>
               <Icon name="fullscreen" />
             </button>
-            <button title="Close" onClick={() => win.close()}>
+            <button aria-label="Close" onClick={() => win.close()}>
               <Icon name="close" />
             </button>
           </div>
