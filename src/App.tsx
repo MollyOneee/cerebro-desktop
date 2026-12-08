@@ -105,7 +105,6 @@ export function App() {
       <div className="window boot" data-tauri-drag-region>
         <div className="side-title">
           <Logo />
-          Cerebro
         </div>
         <div className="boot-text">{status === "starting" ? "starting engine" : error}</div>
       </div>
@@ -124,7 +123,6 @@ export function App() {
       <aside className={"side" + (sidebar ? "" : " hidden")} style={{ width: sidebar ? sidebarWidth : 0 }}>
           <div className="side-title" data-tauri-drag-region>
             <Logo />
-            <strong>Cerebro</strong>
             <div className="mode-tabs">
               {MODES.map((m) => (
                 <button
