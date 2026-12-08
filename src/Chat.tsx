@@ -21,9 +21,6 @@ type Props = {
   showContext: boolean
 }
 
-const formatTokens = (value: number) =>
-  new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value).toLowerCase()
-
 function Text({ text }: { text: string }) {
   return (
     <div className="markdown">
@@ -473,10 +470,6 @@ export function Chat(props: Props) {
                                   </div>
                                 </div>
                               ))}
-                            </div>
-                            <div className="context-available">
-                              <span>Available</span>
-                              <span>{formatTokens(Math.max(context.limit - context.used, 0))} tokens</span>
                             </div>
                           </div>
                         )}
