@@ -346,7 +346,7 @@ export function App() {
         )}
         {view === "main" && mode === "chat" && (
           <Chat
-            key={`${current ?? "new"}-${draft}`}
+            key={`chat-${draft}`}
             sessionID={current}
             models={models}
             providers={providers}
@@ -363,7 +363,7 @@ export function App() {
         )}
         {view === "main" && mode === "code" && project && (
           <Chat
-            key={`code-${codeCurrent ?? "new"}-${draft}`}
+            key={`code-${draft}`}
             sessionID={codeCurrent}
             directory={project}
             showDiff={showDiff}

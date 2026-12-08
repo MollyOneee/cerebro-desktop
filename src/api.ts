@@ -67,7 +67,7 @@ export type Part =
       }
     }
 export type Message =
-  | { id: string; type: "user"; text: string; time: { created: number } }
+  | { id: string; type: "user"; text: string; files?: { data: string; mime: string; name?: string }[]; time: { created: number } }
   | {
       id: string
       type: "assistant"

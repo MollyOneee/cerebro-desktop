@@ -131,6 +131,9 @@ button:disabled { cursor: default; }
 .thread .col { display: flex; flex-direction: column; gap: 16px; min-height: 100%; font-size: 14px; line-height: 22px; }
 
 .msg { user-select: text; white-space: pre-wrap; word-break: break-word; }
+.msg-images { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 80%; }
+.msg-images img { display: block; max-width: 220px; max-height: 220px; border-radius: 12px; border: 1px solid var(--edge); object-fit: cover; }
+.msg-images + .msg.user { margin-top: -8px; }
 .msg.user { align-self: flex-end; max-width: 80%; background: var(--ctl); border: 1px solid var(--edge); padding: 6px 14px; border-radius: 18px; }
 .msg.bot p { margin-bottom: 12px; }
 .msg.bot p:last-child { margin-bottom: 0; }

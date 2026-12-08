@@ -113,9 +113,24 @@ function Parts({ parts }: { parts: Part[] }) {
   )
 }
 
+function UserMessage(props: { text: string; images?: string[] }) {
+  return (
+    <>
+      {props.images && props.images.length > 0 && (
+        <div className="msg-images">
+          {props.images.map((uri, index) => (
+            <img key={index} src={uri} alt="" />
+          ))}
+        </div>
+      )}
+      {props.text && <div className="msg user">{props.text}</div>}
+    </>
+  )
+}
+
 export function Chat(props: Props) {
   const [messages, setMessages] = useState<Message[]>([])
-  const [pending, setPending] = useState<string>()
+  const [pending, setPending] = useState<{ text: string; images: string[] }>()
   const [live, setLive] = useState({ text: "", reasoning: "" })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -165,6 +180,8 @@ export function Chat(props: Props) {
     setVoiceTurns([])
     setVoiceLive({ user: "", assistant: "" })
     if (mine) return
+    setInput("")
+    setFiles([])
     setMessages([])
     setLive({ text: "", reasoning: "" })
     setBusy(false)
@@ -240,7 +257,7 @@ export function Chat(props: Props) {
     setInput("")
     setFiles([])
     setError("")
-    setPending(text)
+    setPending({ text, images: attached.map((file) => file.uri) })
     setBusy(true)
     try {
       const created = props.sessionID
@@ -354,7 +371,7 @@ export function Chat(props: Props) {
   }
 
   const shown = messages.filter((m) => m.type === "user" || m.type === "assistant")
-  const showPending = pending && !shown.some((m) => m.type === "user" && m.text === pending)
+  const showPending = pending && !shown.some((m) => m.type === "user" && m.text === pending.text)
   const empty = shown.length === 0 && !pending && voiceTurns.length === 0 && !voiceLive.user && !voiceLive.assistant
   const compactedAt = messages.map((message) => message.type === "compaction" && message.status === "completed").lastIndexOf(true)
   const usageMessage = messages
@@ -406,9 +423,7 @@ export function Chat(props: Props) {
         <div className="col">
           {shown.map((m) =>
             m.type === "user" ? (
-              <div key={m.id} className="msg user">
-                {m.text}
-              </div>
+              <UserMessage key={m.id} text={m.text} images={m.files?.filter((file) => file.mime.startsWith("image/")).map((file) => `data:${file.mime};base64,${file.data}`)} />
             ) : (
               m.type === "assistant" && (
                 <div key={m.id} className="msg bot">
@@ -418,7 +433,7 @@ export function Chat(props: Props) {
               )
             ),
           )}
-          {showPending && <div className="msg user">{pending}</div>}
+          {showPending && <UserMessage text={pending.text} images={pending.images} />}
           {voiceTurns.map((turn) => (
             <div key={turn.id} className={`msg ${turn.role === "user" ? "user" : "bot"} voice-msg`}>
               {turn.text}
@@ -485,7 +500,9 @@ export function Chat(props: Props) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onPaste={(e) => {
-                const images = [...e.clipboardData.files].filter((file) => file.type.startsWith("image/"))
+                const images = [...e.clipboardData.items]
+                  .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+                  .flatMap((item) => item.getAsFile() ?? [])
                 if (images.length === 0) return
                 e.preventDefault()
                 attach(images).catch((reason) => setError(String(reason)))
