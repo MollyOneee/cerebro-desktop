@@ -271,7 +271,7 @@ export function Chat(props: Props) {
     }
   }
 
-  const attach = async (selected: FileList | null) => {
+  const attach = async (selected: FileList | File[] | null) => {
     if (!selected) return
     const images = [...selected].filter((file) => file.type.startsWith("image/")).slice(0, 4 - files.length)
     const oversized = images.find((file) => file.size > 20 * 1024 * 1024)
@@ -484,6 +484,12 @@ export function Chat(props: Props) {
               placeholder={props.directory ? "Describe a task" : "Message"}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={(e) => {
+                const images = [...e.clipboardData.files].filter((file) => file.type.startsWith("image/"))
+                if (images.length === 0) return
+                e.preventDefault()
+                attach(images).catch((reason) => setError(String(reason)))
+              }}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey) return
                 e.preventDefault()
