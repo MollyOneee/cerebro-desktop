@@ -35,12 +35,17 @@ export function App() {
     document.documentElement.dataset.theme = initial
     return initial
   })
+  const [showContext, setShowContext] = useState(() => localStorage.getItem("show-context") !== "false")
   const listeners = useRef(new Set<(event: EngineEvent) => void>())
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem("theme", theme)
   }, [theme])
+
+  useEffect(() => {
+    localStorage.setItem("show-context", String(showContext))
+  }, [showContext])
 
   const loadCatalog = useCallback(() => {
     api.models().then((list) => setModels(list.filter((m) => m.enabled !== false)))
@@ -243,6 +248,8 @@ export function App() {
             reload={loadCatalog}
             theme={theme}
             setTheme={setTheme}
+            showContext={showContext}
+            setShowContext={setShowContext}
           />
         )}
         {view === "main" && mode === "chat" && (
@@ -259,6 +266,7 @@ export function App() {
             }}
             listeners={listeners.current}
             openProviders={() => switchView("settings")}
+            showContext={showContext}
           />
         )}
         {view === "main" && mode !== "chat" && (

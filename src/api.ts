@@ -2,9 +2,23 @@ import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 
 export type ModelRef = { id: string; providerID: string; variant?: string }
-export type Model = { id: string; providerID: string; name: string; enabled?: boolean; status?: string; variants?: { id: string }[] }
+export type Model = {
+  id: string
+  providerID: string
+  name: string
+  enabled?: boolean
+  status?: string
+  variants?: { id: string }[]
+  limit: { context: number; input?: number; output: number }
+}
 export type Provider = { id: string; name: string }
 export type Session = { id: string; title?: string; model?: ModelRef; time: { created: number; updated: number } }
+export type TokenUsage = {
+  input: number
+  output: number
+  reasoning: number
+  cache: { read: number; write: number }
+}
 export type Field = {
   key: string
   type: string
@@ -28,7 +42,21 @@ export type Part =
   | { type: "tool"; id: string; name: string; state: { status: string; input?: unknown } }
 export type Message =
   | { id: string; type: "user"; text: string; time: { created: number } }
-  | { id: string; type: "assistant"; content: Part[]; time: { created: number }; error?: { message?: string } }
+  | {
+      id: string
+      type: "assistant"
+      content: Part[]
+      model: ModelRef
+      tokens?: TokenUsage
+      time: { created: number }
+      error?: { message?: string }
+    }
+  | {
+      id: string
+      type: "compaction"
+      status: "running" | "completed" | "failed"
+      time: { created: number }
+    }
   | { id: string; type: "idle" | "system" | "synthetic"; time: { created: number } }
 export type EngineEvent = { id: string; type: string; data: Record<string, unknown> }
 

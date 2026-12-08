@@ -10,12 +10,16 @@ export function Settings({
   reload,
   theme,
   setTheme,
+  showContext,
+  setShowContext,
 }: {
   section: SettingsSection
   integrations: Integration[]
   reload: () => void
   theme: Theme
   setTheme: (theme: Theme) => void
+  showContext: boolean
+  setShowContext: (show: boolean) => void
 }) {
   if (section === "providers") return <Providers integrations={integrations} reload={reload} />
 
@@ -39,6 +43,20 @@ export function Settings({
             </button>
           ))}
         </div>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Context usage</strong>
+          <span>Show used tokens and the model limit in the composer.</span>
+        </div>
+        <button
+          className={"switch" + (showContext ? " on" : "")}
+          role="switch"
+          aria-checked={showContext}
+          onClick={() => setShowContext(!showContext)}
+        >
+          <span />
+        </button>
       </div>
     </div>
   )

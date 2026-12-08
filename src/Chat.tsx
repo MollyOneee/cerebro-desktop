@@ -18,7 +18,11 @@ type Props = {
   onCreated: (session: Session) => void
   listeners: Set<(event: EngineEvent) => void>
   openProviders: () => void
+  showContext: boolean
 }
+
+const formatTokens = (value: number) =>
+  new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value).toLowerCase()
 
 function Text({ text }: { text: string }) {
   return (
@@ -246,6 +250,31 @@ export function Chat(props: Props) {
   const shown = messages.filter((m) => m.type === "user" || m.type === "assistant")
   const showPending = pending && !shown.some((m) => m.type === "user" && m.text === pending)
   const empty = shown.length === 0 && !pending && voiceTurns.length === 0 && !voiceLive.user && !voiceLive.assistant
+  const compactedAt = messages.map((message) => message.type === "compaction" && message.status === "completed").lastIndexOf(true)
+  const usageMessage = messages
+    .slice(compactedAt + 1)
+    .reverse()
+    .find((message) => message.type === "assistant" && message.tokens)
+  const usageModel = usageMessage?.type === "assistant" ? usageMessage.model : props.model
+  const contextModel = props.models.find(
+    (model) => model.id === usageModel?.id && model.providerID === usageModel.providerID,
+  )
+  const used =
+    usageMessage?.type === "assistant" && usageMessage.tokens
+      ? usageMessage.tokens.input +
+        usageMessage.tokens.output +
+        usageMessage.tokens.reasoning +
+        usageMessage.tokens.cache.read +
+        usageMessage.tokens.cache.write
+      : 0
+  const context =
+    contextModel?.limit.context && contextModel.limit.context > 0
+      ? {
+          used,
+          limit: contextModel.limit.context,
+          percent: Math.round((used / contextModel.limit.context) * 100),
+        }
+      : undefined
 
   return (
     <div className={"chat" + (empty ? " empty-chat" : "")}>
@@ -373,6 +402,22 @@ export function Chat(props: Props) {
                   <div className="pickers">
                     <ModelPicker models={props.models} providers={props.providers} value={props.model} onChange={pickModel} />
                     <EffortPicker models={props.models} providers={props.providers} value={props.model} onChange={pickModel} />
+                    {props.showContext && context && (
+                      <div
+                        className={"context-usage" + (context.percent >= 80 ? " warning" : "")}
+                        title={`${context.used.toLocaleString()} of ${context.limit.toLocaleString()} tokens (${context.percent}%)`}
+                      >
+                        <span
+                          className="context-ring"
+                          style={{
+                            background: `conic-gradient(currentColor ${Math.min(context.percent, 100)}%, var(--edge) 0)`,
+                          }}
+                        />
+                        <span>
+                          {formatTokens(context.used)} / {formatTokens(context.limit)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (

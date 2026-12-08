@@ -170,6 +170,10 @@ button:disabled { cursor: default; }
 .picker-btn .icon, .picker-btn .glyph { width: 15px; height: 15px; }
 .picker-btn .chev { width: 13px; height: 13px; }
 .effort-picker-btn { color: var(--text-3); }
+.context-usage { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; color: var(--text-3); font: 11px/1 var(--mono); white-space: nowrap; }
+.context-usage.warning { color: #c47b52; }
+.context-ring { position: relative; width: 13px; height: 13px; flex: none; border-radius: 50%; }
+.context-ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--panel); }
 .send-btn { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--text); color: var(--contrast-text); transition: background .15s ease, color .15s ease, transform .15s ease; }
 .send-btn:hover:not(:disabled) { background: var(--contrast-hover); transform: scale(1.04); }
 .send-btn:disabled { background: var(--disabled-bg); color: var(--text-3); }
@@ -270,6 +274,10 @@ svg.icon, svg.chev { shape-rendering: geometricPrecision; }
 .theme-options button { min-width: 54px; height: 27px; padding: 0 10px; border-radius: 7px; color: var(--text-2); font-size: 12px; }
 .theme-options button.on { background: var(--ctl-hover); color: var(--text); }
 .theme-options button:disabled { opacity: 0.35; }
+.switch { position: relative; width: 38px; height: 22px; flex: none; border-radius: 999px; background: var(--ctl-hover); transition: background 150ms ease; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text-3); transition: transform 150ms ease, background 150ms ease; }
+.switch.on { background: var(--text); }
+.switch.on span { background: var(--contrast-text); transform: translateX(16px); }
 .scroll { transition: opacity 100ms ease, transform 100ms ease; }
 .scroll.swap { opacity: 0; transform: translateY(5px); }
 .prov { transition: background-color 160ms ease; }
