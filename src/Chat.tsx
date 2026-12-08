@@ -6,7 +6,18 @@ import remarkMath from "remark-math"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Icon } from "./Icon"
 import { EffortPicker, ModelPicker } from "./ModelPicker"
-import { api, type EngineEvent, type Message, type Model, type ModelRef, type Part, type Provider, type Session } from "./api"
+import {
+  api,
+  type EngineEvent,
+  type FileDiff,
+  type Message,
+  type Model,
+  type ModelRef,
+  type Part,
+  type PermissionRequest,
+  type Provider,
+  type Session,
+} from "./api"
 import { connectVoice, type VoiceRole, type VoiceSession, type VoiceStatus } from "./voice"
 
 type Props = {
@@ -19,6 +30,57 @@ type Props = {
   listeners: Set<(event: EngineEvent) => void>
   openProviders: () => void
   showContext: boolean
+  directory?: string
+  showDiff?: boolean
+}
+
+const TOOL_ICONS: Record<string, string> = {
+  read: "description",
+  edit: "edit",
+  write: "edit_document",
+  shell: "terminal",
+  grep: "search",
+  glob: "search",
+  webfetch: "language",
+  websearch: "language",
+}
+
+function Patch({ patch }: { patch: string }) {
+  const lines = patch.split("\n")
+  const start = lines.findIndex((line) => line.startsWith("@@"))
+  return (
+    <pre className="patch">
+      {lines.slice(Math.max(start, 0)).map((line, i) => (
+        <div key={i} className={line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : ""}>
+          {line || " "}
+        </div>
+      ))}
+    </pre>
+  )
+}
+
+function Tool({ part }: { part: Extract<Part, { type: "tool" }> }) {
+  const input = part.state.input ?? {}
+  const target = [input.path, input.command, input.pattern, input.url, input.query].find((value) => typeof value === "string")
+  const files = part.state.metadata?.files
+  const output = part.state.content?.map((item) => item.text ?? "").join("\n").trim()
+  const failed = part.state.status === "error" || (part.state.metadata?.exit ?? 0) !== 0
+  const running = part.state.status !== "completed" && part.state.status !== "error"
+  return (
+    <details className={"tool" + (failed ? " failed" : "") + (running ? " running" : "")}>
+      <summary>
+        <Icon name={TOOL_ICONS[part.name] ?? "build"} />
+        <span className="tool-name">{part.name}</span>
+        <span className="tool-target">{typeof target === "string" ? target : ""}</span>
+        {files?.map((file) => (
+          <span className="tool-stat" key={file.file}>
+            <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
+          </span>
+        ))}
+      </summary>
+      {files?.length ? files.map((file) => <Patch key={file.file} patch={file.patch} />) : output && <pre className="tool-out">{output.slice(0, 4000)}</pre>}
+    </details>
+  )
 }
 
 function Text({ text }: { text: string }) {
@@ -45,12 +107,7 @@ function Parts({ parts }: { parts: Part[] }) {
               </details>
             )
           )
-        return (
-          <div key={i} className="tool">
-            <span>{part.name}</span>
-            <span className="dim">{part.state.status}</span>
-          </div>
-        )
+        return <Tool key={i} part={part} />
       })}
     </>
   )
@@ -70,6 +127,9 @@ export function Chat(props: Props) {
   const [voiceTurns, setVoiceTurns] = useState<{ id: number; role: VoiceRole; text: string }[]>([])
   const [voiceLive, setVoiceLive] = useState({ user: "", assistant: "" })
   const [contextOpen, setContextOpen] = useState(false)
+  const [requests, setRequests] = useState<PermissionRequest[]>([])
+  const [diffs, setDiffs] = useState<FileDiff[]>([])
+  const [openFile, setOpenFile] = useState<string>()
   const active = useRef(props.sessionID)
   const own = useRef<string>()
   const bottom = useRef<HTMLDivElement>(null)
@@ -83,8 +143,15 @@ export function Chat(props: Props) {
     return api.messages(id).then((list) => {
       if (active.current !== id) return
       setMessages([...list].sort((a, b) => a.time.created - b.time.created || a.id.localeCompare(b.id)))
+      if (!props.directory) return
+      const prompts = list.filter((m) => m.type === "user").sort((a, b) => a.time.created - b.time.created)
+      if (prompts.length === 0) return
+      api
+        .diff(id, prompts[0].id, prompts.length > 1 ? prompts[prompts.length - 1].id : undefined)
+        .then((files) => active.current === id && setDiffs(files))
+        .catch(() => undefined)
     })
-  }, [])
+  }, [props.directory])
 
   useEffect(() => {
     const mine = own.current !== undefined && own.current === props.sessionID
@@ -103,7 +170,12 @@ export function Chat(props: Props) {
     setBusy(false)
     setError("")
     setPending(undefined)
-    if (props.sessionID) load(props.sessionID)
+    setRequests([])
+    setDiffs([])
+    if (!props.sessionID) return
+    const id = props.sessionID
+    load(id)
+    if (props.directory) api.permissions(id).then((list) => active.current === id && setRequests(list))
   }, [props.sessionID])
 
   useEffect(() => {
@@ -132,6 +204,12 @@ export function Chat(props: Props) {
       const id = active.current
       const delta = String(event.data.delta ?? "")
       if (event.type === "session.execution.started") setBusy(true)
+      if (event.type === "permission.asked") {
+        const request = event.data as unknown as PermissionRequest
+        setRequests((current) => [...current.filter((item) => item.id !== request.id), request])
+      }
+      if (event.type === "permission.replied") setRequests((current) => current.filter((item) => item.id !== event.data.requestID))
+      if (event.type.startsWith("session.execution.") && event.type !== "session.execution.started") setRequests([])
       if (event.type === "session.text.delta") setLive((l) => ({ ...l, text: l.text + delta }))
       if (event.type === "session.reasoning.delta") setLive((l) => ({ ...l, reasoning: l.reasoning + delta }))
       if (/^session\.(step\.ended|tool\.|execution\.(succeeded|failed|interrupted))/.test(event.type))
@@ -165,7 +243,20 @@ export function Chat(props: Props) {
     setPending(text)
     setBusy(true)
     try {
-      const created = props.sessionID ? undefined : await api.createSession(props.model)
+      const created = props.sessionID
+        ? undefined
+        : await api.createSession(
+            props.model,
+            props.directory
+              ? {
+                  location: { directory: props.directory },
+                  permissions: [
+                    { action: "edit", resource: "*", effect: "ask" },
+                    { action: "shell", resource: "*", effect: "ask" },
+                  ],
+                }
+              : undefined,
+          )
       const id = created?.id ?? props.sessionID!
       active.current = id
       if (created) own.current = id
@@ -303,7 +394,13 @@ export function Chat(props: Props) {
         }
       : undefined
 
+  const reply = (request: PermissionRequest, decision: "once" | "always" | "reject") => {
+    setRequests((current) => current.filter((item) => item.id !== request.id))
+    api.replyPermission(request.sessionID, request.id, decision).catch((e) => setError(String(e)))
+  }
+
   return (
+    <div className={props.directory ? "code-view" : "chat-view"}>
     <div className={"chat" + (empty ? " empty-chat" : "")}>
       <div className="thread">
         <div className="col">
@@ -346,7 +443,28 @@ export function Chat(props: Props) {
       </div>
       <div className="composer">
         <div className="col">
-          {empty && <div className="empty-brand">Cerebro</div>}
+          {empty && <div className="empty-brand">{props.directory ? props.directory.split(/[\\/]/).filter(Boolean).pop() : "Cerebro"}</div>}
+          {requests.map((request) => (
+            <div className="permission" key={request.id}>
+              <div className="permission-head">
+                <Icon name={TOOL_ICONS[request.action] ?? "build"} />
+                <strong>{request.action === "shell" ? "Run command" : request.action === "edit" ? "Edit file" : request.action}</strong>
+              </div>
+              <code>{request.resources.join("\n")}</code>
+              {request.metadata?.files?.map((file) => <Patch key={file.file} patch={file.patch} />)}
+              <div className="permission-actions">
+                <button className="btn" onClick={() => reply(request, "reject")}>
+                  Deny
+                </button>
+                <button className="btn" onClick={() => reply(request, "always")}>
+                  Always allow
+                </button>
+                <button className="btn light" onClick={() => reply(request, "once")}>
+                  Allow
+                </button>
+              </div>
+            </div>
+          ))}
           <div className="box">
             {files.length > 0 && (
               <div className="attachments">
@@ -363,7 +481,7 @@ export function Chat(props: Props) {
             <textarea
               autoFocus
               rows={1}
-              placeholder="Message"
+              placeholder={props.directory ? "Describe a task" : "Message"}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -495,6 +613,31 @@ export function Chat(props: Props) {
         </div>
       </div>
       <div className="composer-spacer" />
+    </div>
+    {props.directory && props.showDiff && diffs.length > 0 && (
+      <aside className="changes">
+        <div className="changes-head">
+          <strong>Changes</strong>
+          <span>
+            <span className="add">+{diffs.reduce((sum, file) => sum + file.additions, 0)}</span>{" "}
+            <span className="del">-{diffs.reduce((sum, file) => sum + file.deletions, 0)}</span>
+          </span>
+        </div>
+        <div className="changes-list">
+          {diffs.map((file) => (
+            <div className="change" key={file.file}>
+              <button className={"change-file" + (openFile === file.file ? " on" : "")} onClick={() => setOpenFile(openFile === file.file ? undefined : file.file)}>
+                <span>{file.file}</span>
+                <span className="tool-stat">
+                  <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
+                </span>
+              </button>
+              {openFile === file.file && <Patch patch={file.patch} />}
+            </div>
+          ))}
+        </div>
+      </aside>
+    )}
     </div>
   )
 }

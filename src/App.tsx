@@ -13,6 +13,10 @@ const MODES: { id: Mode; label: string; icon: string }[] = [
   { id: "code", label: "Code", icon: "code" },
 ]
 
+function folderName(directory: string) {
+  return directory.split(/[\\/]/).filter(Boolean).pop() ?? directory
+}
+
 export function App() {
   const [status, setStatus] = useState<"starting" | "ready" | "failed">("starting")
   const [error, setError] = useState("")
@@ -28,6 +32,10 @@ export function App() {
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebar-width")) || 232)
   const [draft, setDraft] = useState(0)
   const [removing, setRemoving] = useState<Session>()
+  const [home, setHome] = useState<string>()
+  const [project, setProject] = useState(() => localStorage.getItem("code-project") ?? undefined)
+  const [codeCurrent, setCodeCurrent] = useState<string>()
+  const [showDiff, setShowDiff] = useState(true)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("providers")
   const [sidebarSwap, setSidebarSwap] = useState(false)
   const [theme, setTheme] = useState<Theme>(() => {
@@ -64,6 +72,7 @@ export function App() {
         setStatus("ready")
         loadCatalog()
         loadSessions()
+        api.location().then((location) => setHome(location.directory))
       })
       .catch((e) => {
         setError(String(e))
@@ -95,8 +104,18 @@ export function App() {
     }, 100)
   }
 
+  const openProject = (directory?: string | null) => {
+    if (!directory) return
+    localStorage.setItem("code-project", directory)
+    setProject(directory)
+    setCodeCurrent(undefined)
+    setDraft((value) => value + 1)
+    setView("main")
+  }
+
   const select = (session?: Session) => {
-    setCurrent(session?.id)
+    if (mode === "code") setCodeCurrent(session?.id)
+    else setCurrent(session?.id)
     if (session?.model) setModel({ id: session.model.id, providerID: session.model.providerID })
     setView("main")
   }
@@ -114,9 +133,16 @@ export function App() {
   const title =
     view === "settings"
       ? "Settings"
-      : mode !== "chat"
-        ? MODES.find((m) => m.id === mode)!.label
-        : (sessions.find((s) => s.id === current)?.title ?? "New chat")
+      : mode === "study"
+        ? "Study"
+        : mode === "code"
+          ? (sessions.find((s) => s.id === codeCurrent)?.title ?? (project ? folderName(project) : "Code"))
+          : (sessions.find((s) => s.id === current)?.title ?? "New chat")
+  const chats = sessions.filter((s) => !home || !s.location || s.location.directory === home)
+  const codeSessions = sessions.filter((s) => home && s.location && s.location.directory !== home)
+  const projects = [...new Set([...(project ? [project] : []), ...codeSessions.map((s) => s.location!.directory)])]
+  const listed = mode === "code" ? codeSessions.filter((s) => s.location!.directory === project) : chats
+  const selected = mode === "code" ? codeCurrent : current
   const win = getCurrentWindow()
 
   return (
@@ -156,13 +182,32 @@ export function App() {
               </>
             ) : (
               <>
+                {mode === "code" && (
+                  <>
+                    <div className="label">Projects</div>
+                    {projects.map((directory) => (
+                      <button
+                        key={directory}
+                        className={"item" + (directory === project ? " on" : "")}
+                        onClick={() => openProject(directory)}
+                      >
+                        <Icon name="folder" />
+                        <span>{folderName(directory)}</span>
+                      </button>
+                    ))}
+                    <button className="item" onClick={() => api.pickFolder().then(openProject)}>
+                      <Icon name="add" />
+                      <span>Open folder</span>
+                    </button>
+                  </>
+                )}
                 <div className="label">Chats</div>
-                {sessions.map((s) => (
+                {listed.map((s) => (
                   <div
                     key={s.id}
-                    className={"item" + (s.id === current && view === "main" && mode === "chat" ? " on" : "")}
+                    className={"item" + (s.id === selected && view === "main" && mode !== "study" ? " on" : "")}
                     onClick={() => {
-                      setMode("chat")
+                      if (mode === "study") setMode("chat")
                       select(s)
                     }}
                   >
@@ -178,7 +223,7 @@ export function App() {
                     </button>
                   </div>
                 ))}
-                {sessions.length === 0 && <div className="empty">No chats yet</div>}
+                {listed.length === 0 && <div className="empty">No chats yet</div>}
               </>
             )}
           </div>
@@ -225,6 +270,7 @@ export function App() {
                 onClick={() => {
                   api.removeSession(removing.id).then(loadSessions)
                   if (removing.id === current) setCurrent(undefined)
+                  if (removing.id === codeCurrent) setCodeCurrent(undefined)
                   setRemoving(undefined)
                 }}
               >
@@ -248,14 +294,23 @@ export function App() {
             <button
               aria-label="New chat"
               onClick={() => {
-                setMode("chat")
-                select()
+                if (mode === "study") setMode("chat")
+                if (mode === "code") setCodeCurrent(undefined)
+                else setCurrent(undefined)
+                setView("main")
                 setDraft((value) => value + 1)
               }}
             >
               <Icon name="add_comment" />
             </button>
           </div>
+          {view === "main" && mode === "code" && project && (
+            <div className="group">
+              <button aria-label="Toggle changes" className={showDiff ? "on" : ""} onClick={() => setShowDiff(!showDiff)}>
+                <Icon name="difference" />
+              </button>
+            </div>
+          )}
           <div className="group">
             <button aria-label="Minimize" onClick={() => win.minimize()}>
               <Icon name="remove" />
@@ -296,15 +351,43 @@ export function App() {
             showContext={showContext}
           />
         )}
-        {view === "main" && mode !== "chat" && (
+        {view === "main" && mode === "code" && project && (
+          <Chat
+            key={`code-${codeCurrent ?? "new"}-${draft}`}
+            sessionID={codeCurrent}
+            directory={project}
+            showDiff={showDiff}
+            models={models}
+            providers={providers}
+            model={model}
+            setModel={setModel}
+            onCreated={(s) => {
+              setCodeCurrent(s.id)
+              if (s.location) {
+                localStorage.setItem("code-project", s.location.directory)
+                setProject(s.location.directory)
+              }
+              loadSessions()
+            }}
+            listeners={listeners.current}
+            openProviders={() => switchView("settings")}
+            showContext={showContext}
+          />
+        )}
+        {view === "main" && mode === "code" && !project && (
           <div className="soon">
-            <span className="num">{mode === "study" ? "02" : "03"}</span>
-            <h1>{mode === "study" ? "Study" : "Code"}</h1>
-            <p>
-              {mode === "study"
-                ? "A tutor that sees your screen, talks in real time and runs background agents."
-                : "A lead agent that builds and manages its own team of sub-agents."}
-            </p>
+            <h1>Code</h1>
+            <p>Open a project folder. The agent reads and edits files there and asks before it changes anything.</p>
+            <button className="btn light" onClick={() => api.pickFolder().then(openProject)}>
+              Open folder
+            </button>
+          </div>
+        )}
+        {view === "main" && mode === "study" && (
+          <div className="soon">
+            <span className="num">02</span>
+            <h1>Study</h1>
+            <p>A tutor that sees your screen, talks in real time and runs background agents.</p>
             <span className="num">in progress</span>
           </div>
         )}
