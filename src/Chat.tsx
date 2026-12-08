@@ -72,10 +72,12 @@ export function Chat(props: Props) {
   const [voiceKey, setVoiceKey] = useState("")
   const [voiceTurns, setVoiceTurns] = useState<{ id: number; role: VoiceRole; text: string }[]>([])
   const [voiceLive, setVoiceLive] = useState({ user: "", assistant: "" })
+  const [contextOpen, setContextOpen] = useState(false)
   const active = useRef(props.sessionID)
   const own = useRef<string>()
   const bottom = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const contextRoot = useRef<HTMLDivElement>(null)
   const voice = useRef<VoiceSession>()
   const rememberedVoiceKey = useRef("")
   const voiceDraft = useRef({ user: "", assistant: "" })
@@ -110,6 +112,22 @@ export function Chat(props: Props) {
   useEffect(() => {
     return () => voice.current?.stop()
   }, [])
+
+  useEffect(() => {
+    if (!contextOpen) return
+    const dismiss = (event: MouseEvent) => {
+      if (!contextRoot.current?.contains(event.target as Node)) setContextOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextOpen(false)
+    }
+    window.addEventListener("mousedown", dismiss)
+    window.addEventListener("keydown", escape)
+    return () => {
+      window.removeEventListener("mousedown", dismiss)
+      window.removeEventListener("keydown", escape)
+    }
+  }, [contextOpen])
 
   useEffect(() => {
     const handler = (event: EngineEvent) => {
@@ -273,6 +291,18 @@ export function Chat(props: Props) {
           used,
           limit: contextModel.limit.context,
           percent: Math.round((used / contextModel.limit.context) * 100),
+          breakdown: [
+            { label: "Input", value: usageMessage?.type === "assistant" ? usageMessage.tokens?.input ?? 0 : 0 },
+            {
+              label: "Cache",
+              value:
+                usageMessage?.type === "assistant"
+                  ? (usageMessage.tokens?.cache.read ?? 0) + (usageMessage.tokens?.cache.write ?? 0)
+                  : 0,
+            },
+            { label: "Output", value: usageMessage?.type === "assistant" ? usageMessage.tokens?.output ?? 0 : 0 },
+            { label: "Reasoning", value: usageMessage?.type === "assistant" ? usageMessage.tokens?.reasoning ?? 0 : 0 },
+          ],
         }
       : undefined
 
@@ -335,7 +365,7 @@ export function Chat(props: Props) {
             )}
             <textarea
               autoFocus
-              rows={2}
+              rows={1}
               placeholder="Message"
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -403,19 +433,53 @@ export function Chat(props: Props) {
                     <ModelPicker models={props.models} providers={props.providers} value={props.model} onChange={pickModel} />
                     <EffortPicker models={props.models} providers={props.providers} value={props.model} onChange={pickModel} />
                     {props.showContext && context && (
-                      <div
-                        className={"context-usage" + (context.percent >= 80 ? " warning" : "")}
-                        title={`${context.used.toLocaleString()} of ${context.limit.toLocaleString()} tokens (${context.percent}%)`}
-                      >
-                        <span
-                          className="context-ring"
-                          style={{
-                            background: `conic-gradient(currentColor ${Math.min(context.percent, 100)}%, var(--edge) 0)`,
-                          }}
-                        />
-                        <span>
-                          {formatTokens(context.used)} / {formatTokens(context.limit)}
-                        </span>
+                      <div className="context-control" ref={contextRoot}>
+                        <button
+                          className={"context-button" + (contextOpen ? " on" : "") + (context.percent >= 80 ? " warning" : "")}
+                          aria-label="View context usage"
+                          aria-expanded={contextOpen}
+                          title={`Context: ${context.percent}%`}
+                          onClick={() => setContextOpen(!contextOpen)}
+                        >
+                          <span
+                            className="context-ring"
+                            style={{
+                              background: `conic-gradient(currentColor ${Math.min(context.percent, 100)}%, var(--edge) 0)`,
+                            }}
+                          />
+                        </button>
+                        {contextOpen && (
+                          <div className="context-pop">
+                            <div className="context-pop-head">
+                              <strong>Context window</strong>
+                              <span>{context.percent}%</span>
+                            </div>
+                            <div className="context-values">
+                              <strong>{context.used.toLocaleString()}</strong>
+                              <span> / {context.limit.toLocaleString()} tokens</span>
+                            </div>
+                            <div className="context-progress">
+                              <span style={{ width: `${Math.min(context.percent, 100)}%` }} />
+                            </div>
+                            <div className="context-breakdown">
+                              {context.breakdown.map((item) => (
+                                <div className="context-detail" key={item.label}>
+                                  <div>
+                                    <span>{item.label}</span>
+                                    <span>{item.value.toLocaleString()}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ width: `${Math.round((item.value / Math.max(context.used, 1)) * 100)}%` }} />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="context-available">
+                              <span>Available</span>
+                              <span>{formatTokens(Math.max(context.limit - context.used, 0))} tokens</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
