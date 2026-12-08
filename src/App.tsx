@@ -57,9 +57,19 @@ export function App() {
   }, [showContext])
 
   const loadCatalog = useCallback(() => {
-    api.models().then((list) => setModels(list.filter((m) => m.enabled !== false)))
     api.providers().then(setProviders)
-    api.integrations().then(setIntegrations)
+    // The effort config in engine.rs lists MiniMax models even when MiniMax isn't connected.
+    Promise.all([api.models(), api.integrations()]).then(([list, connected]) => {
+      setIntegrations(connected)
+      setModels(
+        list.filter(
+          (m) =>
+            m.enabled !== false &&
+            (!m.providerID.startsWith("minimax") ||
+              connected.some((item) => item.id === m.providerID && item.connections.length > 0)),
+        ),
+      )
+    })
   }, [])
   const loadSessions = useCallback(() => {
     api.sessions().then((list) => setSessions([...list].sort((a, b) => b.time.updated - a.time.updated)))

@@ -113,6 +113,7 @@ async fn launch(app: &AppHandle) -> Result<Conn, String> {
         ])
         .current_dir(&workspace)
         .env("OPENCODE_PASSWORD", &password)
+        .env("OPENCODE_CONFIG_CONTENT", config())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -186,6 +187,36 @@ pub fn start(app: AppHandle) {
             }
         }
     });
+}
+
+// The engine drops MiniMax's explicit effort levels, so these models would show no effort control.
+fn config() -> String {
+    if let Ok(content) = std::env::var("OPENCODE_CONFIG_CONTENT") {
+        return content;
+    }
+    let variants: Vec<_> = ["low", "medium", "high", "xhigh", "max"]
+        .iter()
+        .map(|effort| {
+            serde_json::json!({
+                "id": effort,
+                "settings": { "thinking": { "type": "adaptive" }, "effort": effort },
+            })
+        })
+        .collect();
+    let models: serde_json::Map<_, _> = ["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash-Preview"]
+        .iter()
+        .map(|model| (model.to_string(), serde_json::json!({ "variants": variants })))
+        .collect();
+    let providers: serde_json::Map<_, _> = [
+        "minimax",
+        "minimax-coding-plan",
+        "minimax-cn",
+        "minimax-cn-coding-plan",
+    ]
+    .iter()
+    .map(|provider| (provider.to_string(), serde_json::json!({ "models": models })))
+    .collect();
+    serde_json::json!({ "providers": providers }).to_string()
 }
 
 #[tauri::command]
