@@ -108,6 +108,13 @@ button:disabled { cursor: default; }
 .btn:hover:not(:disabled) { background: var(--ctl-hover); }
 .btn.light { background: var(--text); border-color: transparent; color: var(--contrast-text); }
 .btn.light:hover:not(:disabled) { background: var(--contrast-hover); }
+.btn.danger { background: #c4553f; border-color: transparent; color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #d2614a; }
+.confirm-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
+.confirm { display: flex; flex-direction: column; width: 320px; padding: 18px; background: var(--menu); border: 1px solid var(--popover-edge); border-radius: 16px; box-shadow: 0 12px 40px var(--shadow); animation: picker-in 150ms cubic-bezier(.2,.8,.2,1); }
+.confirm strong { font-size: 14px; font-weight: 500; }
+.confirm span { margin-top: 6px; color: var(--text-2); overflow-wrap: anywhere; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .btn:disabled, .btn.light:disabled { background: var(--ctl); border-color: var(--edge); color: var(--text-3); }
 
 .chat { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto 0fr; transition: grid-template-rows 240ms cubic-bezier(.2,.8,.2,1); }

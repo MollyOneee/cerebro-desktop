@@ -27,6 +27,7 @@ export function App() {
   const [sidebar, setSidebar] = useState(true)
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebar-width")) || 232)
   const [draft, setDraft] = useState(0)
+  const [removing, setRemoving] = useState<Session>()
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("providers")
   const [sidebarSwap, setSidebarSwap] = useState(false)
   const [theme, setTheme] = useState<Theme>(() => {
@@ -170,8 +171,7 @@ export function App() {
                       className="x"
                       onClick={(e) => {
                         e.stopPropagation()
-                        api.removeSession(s.id).then(loadSessions)
-                        if (s.id === current) setCurrent(undefined)
+                        setRemoving(s)
                       }}
                     >
                       <Icon name="close" />
@@ -204,6 +204,36 @@ export function App() {
           document.body.classList.remove("resizing")
         }}
       />
+      {removing && (
+        <div
+          className="confirm-backdrop"
+          onMouseDown={() => setRemoving(undefined)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setRemoving(undefined)
+          }}
+        >
+          <div className="confirm" role="alertdialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+            <strong>Delete chat?</strong>
+            <span>“{removing.title || "New chat"}” will be deleted permanently.</span>
+            <div className="confirm-actions">
+              <button className="btn" onClick={() => setRemoving(undefined)}>
+                Cancel
+              </button>
+              <button
+                autoFocus
+                className="btn danger"
+                onClick={() => {
+                  api.removeSession(removing.id).then(loadSessions)
+                  if (removing.id === current) setCurrent(undefined)
+                  setRemoving(undefined)
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <main className="main">
         <header className="bar" data-tauri-drag-region>
           <div className="group">
