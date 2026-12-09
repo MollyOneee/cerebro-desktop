@@ -68,6 +68,12 @@ fn binary(app: &AppHandle) -> Result<PathBuf, String> {
         .map(|d| d.join("engine").join(name));
     let local =
         std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/opencode").join(name));
+    // npm on Windows puts only a .cmd shim on PATH; the real binary lives in the package.
+    let npm = std::env::var_os("APPDATA").map(|d| {
+        PathBuf::from(d)
+            .join("npm/node_modules/@opencode/cli/bin")
+            .join(name)
+    });
     let on_path = std::env::var_os("PATH")
         .into_iter()
         .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
@@ -78,6 +84,7 @@ fn binary(app: &AppHandle) -> Result<PathBuf, String> {
         .chain(bundled)
         .chain(local)
         .chain(on_path)
+        .chain(npm)
         .find(|p| p.is_file())
         .ok_or_else(|| {
             "opencode engine not found. Install opencode or set CEREBRO_ENGINE.".to_string()
